@@ -1,0 +1,29 @@
+{
+  "name": "interactive-bubble-map",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Interactive Bubble Map \u2014 a visual concept-mapping editor with focused Explore navigation.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -b",
+    "build:claude": "tsc -b && vite build --mode claude"
+  },
+  "dependencies": {
+    "@fontsource/inter": "^5.1.0",
+    "@fontsource/space-grotesk": "^5.1.0",
+    "jszip": "^3.10.1",
+    "pdfjs-dist": "3.11.174",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "~5.6.3",
+    "vite": "^5.4.11"
+  }
+}
