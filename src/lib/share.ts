@@ -129,7 +129,7 @@ let backend: ShareBackend | null | undefined;
 type SupaSession = { access_token:string; refresh_token:string; expires_at?:number; user:{id:string} };
 const SUPA_URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/$/,'');
 const SUPA_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
-const SESSION_KEY = 'ibm:supabase-session:v1';
+const SESSION_KEY = 'ibm:supabase-session:v2:' + (SUPA_URL || 'unconfigured');
 class SupabaseBackend implements ShareBackend {
   readonly name = 'supabase';
   private session:SupaSession|null=null;
