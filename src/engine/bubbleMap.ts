@@ -985,9 +985,16 @@ async function publish(fresh:boolean){
   try{
     for(const pid of need){if(st.photos[pid])continue;const b=PHOTOS.get(pid);if(!b)continue;shBusySet(`Uploading photos… ${++n}`);st.photos[pid]=await be.uploadPhoto(b)}
     shBusySet('Publishing the map…');
+    st.updatedAt=Date.now();st.hash=contentHash();
     await be.writeSnapshot(st.id,await seal(shareData(st.photos),st.key),st.createdAt);
-    for(const [pid,aid] of Object.entries(st.photos))if(!need.includes(pid)){await be.deletePhoto(aid);delete st.photos[pid]}
-    st.updatedAt=Date.now();st.hash=contentHash();SH=st;await kvSet('share:'+currentId,SH).catch(()=>{});
+    // Persist the URL key immediately after the snapshot succeeds. Cleanup must
+    // never make a successfully-created link appear to have failed.
+    SH=st;
+    await kvSet('share:'+currentId,SH);
+    for(const [pid,aid] of Object.entries(st.photos))if(!need.includes(pid)){
+      try{await be.deletePhoto(aid);delete st.photos[pid]}catch(e){/* orphan cleanup can be retried later */}
+    }
+    await kvSet('share:'+currentId,SH).catch(()=>{});
     shRevoked=false;toast(fresh?'Share link created':'Shared map updated')}
   catch(e:any){shError('The shared map could not be saved'+(e&&e.message?`: ${e.message}`:'.')+' Nothing was changed for recipients; please try again.')}
   finally{shBusySet(null);renderShare()}}
