@@ -1,4 +1,5 @@
 # Publishes the site to GitHub Pages on every push to main.
+# Deployment refresh triggered after Supabase project configuration update.
 # Enable it in the repository: Settings → Pages → Source: "GitHub Actions".
 name: Deploy to GitHub Pages
 on:
