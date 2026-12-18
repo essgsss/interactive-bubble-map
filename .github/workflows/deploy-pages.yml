@@ -1,4 +1,4 @@
-# Optional: publishes the site to GitHub Pages on every push to main.
+# Publishes the site to GitHub Pages on every push to main.
 # Enable it in the repository: Settings → Pages → Source: "GitHub Actions".
 name: Deploy to GitHub Pages
 on:
@@ -22,7 +22,11 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - name: Build app
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

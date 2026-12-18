@@ -128,6 +128,20 @@ Each map has its own link. Click **Share** in the editor, or on a map's home-pag
 
 **Treat the link like a key.** Anyone who has it can view the map, so use New link or Turn off link if it spreads too far.
 
+### Enable Supabase read-only sharing
+
+This repository includes a Supabase adapter for the existing Share dialog. It does not migrate the owner's working maps out of IndexedDB; it publishes encrypted snapshots and shared photos so recipients can open a read-only link on any device.
+
+1. In Supabase → Authentication → Providers / Sign In, enable **Anonymous Sign-Ins**. The owner browser receives an anonymous Supabase identity; recipients do not sign in.
+2. In Supabase → SQL Editor, run `supabase/migrations/20261218000100_read_only_sharing.sql`.
+3. In your hosting provider's environment variables, set:
+   - `VITE_SUPABASE_URL` to your project URL.
+   - `VITE_SUPABASE_ANON_KEY` to your publishable key (or legacy anon key).
+4. Redeploy the site. Do not put a service-role key in any `VITE_` variable.
+5. Open a map, choose Share → Create share link, and test the copied URL in a private browser window. Confirm the recipient can explore but cannot edit. Then test Update shared map and Turn off link.
+
+The migration creates a public-read RPC for encrypted snapshots, owner-only table writes through authenticated RLS, and a public photo bucket with uploads/deletes restricted to the anonymous owner identity. Keep the share URL private: possession of the URL is what grants read access.
+
 ### Moving sharing to another host
 All sharing goes through the `ShareBackend` interface in `src/lib/share.ts`. Implement it for your platform and return it from `getShareBackend()`. The interface's methods:
 - `ownerStatus`;

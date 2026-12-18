@@ -125,7 +125,61 @@ class ClaudeBackend implements ShareBackend {
 /* ---------- selection ---------- */
 let backend: ShareBackend | null | undefined;
 /** The share backend for this deployment, or null when sharing is not configured. */
+/* ---------- Supabase backend (static-host friendly) ---------- */
+type SupaSession = { access_token:string; refresh_token:string; expires_at?:number; user:{id:string} };
+const SUPA_URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/$/,'');
+const SUPA_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+const SESSION_KEY = 'ibm:supabase-session:v1';
+class SupabaseBackend implements ShareBackend {
+  readonly name = 'supabase';
+  private session:SupaSession|null=null;
+  private async auth(force=false):Promise<SupaSession>{
+    if(!SUPA_URL||!SUPA_KEY) throw new Error('Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
+    if(!this.session){try{this.session=JSON.parse(localStorage.getItem(SESSION_KEY)||'null')}catch{}}
+    if(this.session && !force && (this.session.expires_at||0)>Math.floor(Date.now()/1000)+60)return this.session;
+    const endpoint=this.session?.refresh_token?'/auth/v1/token?grant_type=refresh_token':'/auth/v1/signup';
+    const body=this.session?.refresh_token?{refresh_token:this.session.refresh_token}:{data:{}};
+    const res=await fetch(SUPA_URL+endpoint,{method:'POST',headers:{apikey:SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||!data.access_token||!data.user?.id)throw new Error(data.msg||data.message||data.error_description||'Could not start an anonymous owner session. Enable Anonymous Sign-Ins in Supabase Auth.');
+    this.session={...data,expires_at:data.expires_at||Math.floor(Date.now()/1000)+(data.expires_in||3600)};
+    localStorage.setItem(SESSION_KEY,JSON.stringify(this.session));return this.session;
+  }
+  private async request(path:string,init:RequestInit={},owner=true){
+    const session=owner?await this.auth():null;
+    const headers=new Headers(init.headers||{});
+    headers.set('apikey',SUPA_KEY!);headers.set('Authorization','Bearer '+(session?.access_token||SUPA_KEY!));
+    if(init.body && !(init.body instanceof Blob))headers.set('Content-Type','application/json');
+    const res=await fetch(SUPA_URL+path,{...init,headers});
+    if(!res.ok){const d=await res.json().catch(()=>({}));throw new Error(d.message||d.msg||d.error_description||('Supabase request failed ('+res.status+')'))}
+    if(res.status===204)return null;
+    return res.json();
+  }
+  async ownerStatus(){try{await this.auth();return{ok:true as const}}catch(e:any){return{ok:false as const,reason:e.message||'Supabase sharing is not configured.'}}}
+  async uploadPhoto(blob:Blob){
+    const s=await this.auth(),id=s.user.id+'/'+crypto.randomUUID();
+    const res=await fetch(SUPA_URL+'/storage/v1/object/ibm-share-photos/'+id,{method:'POST',headers:{apikey:SUPA_KEY!,Authorization:'Bearer '+s.access_token,'Content-Type':blob.type||'application/octet-stream','x-upsert':'false'},body:blob});
+    if(!res.ok)throw new Error('Photo upload failed ('+res.status+'). Check the Supabase storage policies.');
+    return id;
+  }
+  photoUrl(id:string){return SUPA_URL+'/storage/v1/object/public/ibm-share-photos/'+id.split('/').map(encodeURIComponent).join('/')}
+  async deletePhoto(id:string){const session=await this.auth();const res=await fetch(SUPA_URL+'/storage/v1/object/ibm-share-photos/'+id.split('/').map(encodeURIComponent).join('/'),{method:'DELETE',headers:{apikey:SUPA_KEY!,Authorization:'Bearer '+session.access_token}});if(!res.ok&&res.status!==404)throw new Error('Photo deletion failed ('+res.status+').')}
+  async writeSnapshot(id:string,sealed:string,createdAt:number){
+    await this.request('/rest/v1/shares?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({id,owner_id:(await this.auth()).user.id,sealed,created_at:createdAt,updated_at:Date.now()})});
+  }
+  async readSnapshot(id:string){
+    const rows=await this.request('/rest/v1/rpc/get_shared_snapshot',{method:'POST',body:JSON.stringify({p_id:id})},false);
+    return typeof rows==='string'?rows:rows?.[0]?.sealed??null;
+  }
+  async deleteSnapshot(id:string){await this.request('/rest/v1/shares?id=eq.'+encodeURIComponent(id),{method:'DELETE',headers:{Prefer:'return=minimal'}})}
+  async list(){
+    const rows=await this.request('/rest/v1/shares?select=id,created_at,updated_at&order=created_at.desc');
+    return (rows||[]).map((r:any)=>({id:r.id,createdAt:Number(r.created_at)||0,updatedAt:Number(r.updated_at)||0}));
+  }
+}
+
+/** The share backend for this deployment, or null when sharing is not configured. */
 export function getShareBackend(): ShareBackend | null {
-  if (backend === undefined) backend = inClaude() ? new ClaudeBackend() : null;
+  if (backend === undefined) backend = inClaude() ? new ClaudeBackend() : (SUPA_URL && SUPA_KEY ? new SupabaseBackend() : null);
   return backend;
 }
