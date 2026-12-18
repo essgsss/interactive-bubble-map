@@ -949,6 +949,10 @@ $('#svgConv').onclick=()=>{if(!pendingSvg)return;const{ref,res}=pendingSvg,s=ref
 /* ---------- Share map (owner) ---------- */
 type ShareState={id:string;key:string;createdAt:number;updatedAt:number;photos:Record<string,string>;hash:string};
 let SH:ShareState|null=null,shBusy=false;
+const shareLocalKey=(id:string)=>'ibm:share-state:v1:'+id;
+function readLocalShare(id:string):ShareState|null{try{const raw=localStorage.getItem(shareLocalKey(id));return raw?JSON.parse(raw) as ShareState:null}catch{return null}}
+function writeLocalShare(id:string,st:ShareState):void{try{localStorage.setItem(shareLocalKey(id),JSON.stringify(st))}catch{}}
+
 const hashStr=(t:string)=>{let h=2166136261;for(let i=0;i<t.length;i++)h=Math.imul(h^t.charCodeAt(i),16777619);return(h>>>0).toString(36)+':'+t.length};
 /** What recipients get: the map without reference layers, each photo pointing at its uploaded copy. */
 function shareData(assets:Record<string,string>){const d:any=projectData(S,()=>undefined);d.refs=[];d.sharedAt=Date.now();
@@ -963,7 +967,7 @@ async function openShare(){if(viewer||!currentId)return;$('#exMenu').hidden=true
   if(!be){shPill('na');$('#shNo').hidden=false;$('#shNoT').textContent='Prototype: sharing is not available on this deployment. '+'Share links need a hosting backend, and this copy of the app is running without one. Your map is safe in this browser; use Export → Project (ZIP) to send it to someone. (See the README for enabling sharing on your own hosting.)';return}
   shBusySet('Checking sharing…');const st=await be.ownerStatus();shBusySet(null);
   if(!st.ok){shPill('na');$('#shNo').hidden=false;$('#shNoT').textContent=(st as any).reason;return}
-  try{SH=(await kvGet<ShareState>('share:'+currentId))||null}catch(e){SH=null}
+  try{SH=(await kvGet<ShareState>('share:'+currentId))||readLocalShare(currentId)}catch(e){SH=readLocalShare(currentId)}
   renderShare()}
 function shPill(state:'on'|'off'|'na'){const p=$('#shPill');p.hidden=false;p.className='shpill '+state;
   p.textContent=state==='on'?'Sharing is on — the link below opens this map':state==='off'?'Sharing is off — no link exists for this map':'Sharing unavailable here'}
@@ -990,10 +994,12 @@ async function publish(fresh:boolean){
     // Persist the URL key immediately after the snapshot succeeds. Cleanup must
     // never make a successfully-created link appear to have failed.
     SH=st;
-    await kvSet('share:'+currentId,SH);
+    writeLocalShare(currentId,SH);
+    await kvSet('share:'+currentId,SH).catch(()=>{});
     for(const [pid,aid] of Object.entries(st.photos))if(!need.includes(pid)){
       try{await be.deletePhoto(aid);delete st.photos[pid]}catch(e){/* orphan cleanup can be retried later */}
     }
+    writeLocalShare(currentId,SH);
     await kvSet('share:'+currentId,SH).catch(()=>{});
     shRevoked=false;toast(fresh?'Share link created':'Shared map updated')}
   catch(e:any){shError('The shared map could not be saved'+(e&&e.message?`: ${e.message}`:'.')+' Nothing was changed for recipients; please try again.')}
@@ -1001,7 +1007,7 @@ async function publish(fresh:boolean){
 async function revokeShare(id:string|null){
   const be=getShareBackend();if(!be||shBusy)return;shError(null);shBusySet('Turning off the link…');
   try{const target=id||SH&&SH.id;if(!target)return;await be.deleteSnapshot(target);
-    if(!id&&SH){for(const aid of Object.values(SH.photos))await be.deletePhoto(aid);SH=null;await kvDel('share:'+currentId).catch(()=>{})}
+    if(!id&&SH){for(const aid of Object.values(SH.photos))await be.deletePhoto(aid);SH=null;try{localStorage.removeItem(shareLocalKey(currentId))}catch{};await kvDel('share:'+currentId).catch(()=>{})}
     shRevoked=true;toast('Link turned off — it no longer opens the map')}
   catch(e:any){shError('The link could not be turned off: '+(e&&e.message||'please try again.'))}
   finally{shBusySet(null);renderShare()}}
