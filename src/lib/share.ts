@@ -163,7 +163,7 @@ class SupabaseBackend implements ShareBackend {
     return id;
   }
   photoUrl(id:string){return SUPA_URL+'/storage/v1/object/public/ibm-share-photos/'+id.split('/').map(encodeURIComponent).join('/')}
-  async deletePhoto(id:string){await this.request('/storage/v1/object/ibm-share-photos',{method:'DELETE',body:JSON.stringify({prefixes:[id]})})}
+  async deletePhoto(id:string){const session=await this.auth();const res=await fetch(SUPA_URL+'/storage/v1/object/ibm-share-photos/'+id.split('/').map(encodeURIComponent).join('/'),{method:'DELETE',headers:{apikey:SUPA_KEY!,Authorization:'Bearer '+session.access_token}});if(!res.ok&&res.status!==404)throw new Error('Photo deletion failed ('+res.status+').')}
   async writeSnapshot(id:string,sealed:string,createdAt:number){
     await this.request('/rest/v1/shares?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({id,owner_id:(await this.auth()).user.id,sealed,created_at:createdAt,updated_at:Date.now()})});
   }
